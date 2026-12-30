@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: classiclient-ios-${{ github.ref }}
+  group: classiclient-ios-build
   cancel-in-progress: true
-
+  
 jobs:
   build:
     runs-on: macos-15
