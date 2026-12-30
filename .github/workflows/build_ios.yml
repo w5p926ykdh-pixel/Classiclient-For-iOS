@@ -1,43 +1,46 @@
-name: Build iOS (ipa)
+name: Build ClassiClient 1.1.1 (iOS IPA)
+
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: classiclient-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - name: Get ClassiClient source
-        uses: actions/checkout@v4
+      - name: Check out ClassiClient 1.1.1
+        uses: actions/checkout@v5
         with:
           repository: Hayden1204/ClassiClient
-          ref: master
-
-      - name: Patch iOS Makefile for arm64-only (Xcode 16 can't build armv7)
-        run: |
-          python3 - <<'PY'
-          p = 'misc/ios/Makefile'
-          s = open(p).read()
-          s = s.replace("all: $(BUILD_DIR_32) $(BUILD_DIR_64)", "all: $(BUILD_DIR_64)")
-          s = s.replace("$(BUILD_DIR_APP)/$(TARGET): $(BUILD_DIR_32)/$(TARGET) $(BUILD_DIR_64)/$(TARGET)",
-                        "$(BUILD_DIR_APP)/$(TARGET): $(BUILD_DIR_64)/$(TARGET)")
-          open(p, 'w').write(s)
-          PY
-          grep -n "^all:\|^\$(BUILD_DIR_APP)/\$(TARGET):" misc/ios/Makefile
+          ref: 1.1.1
 
       - name: Detect Xcode and iOS SDK
         run: |
-          XCODE_DIR=$(xcode-select -p)
+          XCODE_DIR="$(xcode-select -p)"
           echo "XCODE_APP=$(basename "$(dirname "$(dirname "$XCODE_DIR")")")" >> "$GITHUB_ENV"
           echo "IOS_SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)" >> "$GITHUB_ENV"
 
-      - name: Compile
-        run: make ios IOS_MIN_VERSION=12.0
+      - name: Build unsigned arm64 iOS IPA
+        run: make PLAT=ios ARM64_ONLY=1 IOS_MIN_VERSION=12.0
 
-      - uses: actions/upload-artifact@v4
+      - name: Verify IPA
+        run: |
+          test -s ClassiCube-iPhoneOS.ipa
+          unzip -l ClassiCube-iPhoneOS.ipa | grep -q 'Payload/ClassiCube.app/Info.plist'
+
+      - name: Publish IPA artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: ClassiClient-iOS
+          name: ClassiClient-1.1.1-iOS-IPA
           path: ClassiCube-iPhoneOS.ipa
           if-no-files-found: error
+          retention-days: 30
